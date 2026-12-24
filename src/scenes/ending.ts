@@ -40,7 +40,7 @@ export class EndingScene implements Scene {
     });
     // Jerry front and centre
     drawMenuAirship(ctx, W / 2, H * 0.8 - Math.min(1, t / 6) * 60 + Math.sin(t) * 6, 0.8, t, { expr: 'cheer', arm: t % 4 < 2 ? 'wave' : 'cheer', burner: 1, goggleDown: true });
-    drawPost(ctx, W, H, t);
+    drawPost(ctx, W, H, t, BIOMES.downtown);
     const idx = Math.min(CARDS.length, Math.floor(t / 3.2));
     if (idx < CARDS.length) {
       const a = clamp((t % 3.2) / 0.4, 0, 1) * clamp((3.2 - (t % 3.2)) / 0.4, 0, 1);

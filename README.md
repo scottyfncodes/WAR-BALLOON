@@ -47,12 +47,14 @@ Debug: `?play=<region>` jumps into an expedition (`suburbs`, `town`, `industrial
 ## Architecture
 - Vite + TypeScript, a custom Canvas 2D engine (fixed 60 Hz step, 540-unit logical height, responsive width).
 - All art is drawn procedurally in an "ink & paint" style with line boil. Backgrounds are painted once into parallax strips.
+- Art direction: a 1930s inked cartoon staged like a multiplane camera. One sun, always from the left; hazy, low-contrast scenery behind a crisp inked play layer; each region has its own architecture, street furniture and time of day (`biomes.ts`). Menus are parchment, leather, enamel and brass.
+- Keep it cheap: scenery, buildings, menu sets and UI plates are painted once and cached; per-frame light is a few additive sprites (`light.ts`). No per-frame blurs or filters. Scenery uses its own random stream, so it never changes a level's layout.
 - All audio is synthesized with WebAudio. No audio files.
 - Progress is saved in `localStorage` (`warballoon.save.v2`, with a care package for players of the old version). Save codes can be exported/imported from the title screen.
 
 | Folder | Contents |
 | --- | --- |
 | `src/core` | engine loop, input, audio, save, math |
-| `src/render` | ink pen, palette, balloon envelope & Jerry, airship gondola tiers, zombies, crew figures, painted backgrounds |
+| `src/render` | ink pen, palette, balloon envelope & Jerry, airship gondola tiers, zombies, crew figures, painted backgrounds, buildings (`architecture`), street props (`streetArt`), menu sets (`sets`), UI plates (`plates`), light |
 | `src/game` | expedition world, airship physics & boarding, zombie AI, crew, regions, upgrades, cosmetics, resources |
 | `src/scenes` | title, intro, haven, workshop, crew, play (HUD/touch), report, ending |

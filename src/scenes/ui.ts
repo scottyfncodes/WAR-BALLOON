@@ -1,5 +1,7 @@
 import { P } from '../render/palette';
-import { pen, inkText, bodyText, FONT_TITLE, grain } from '../render/ink';
+import { pen, inkText, bodyText, FONT_TITLE } from '../render/ink';
+import { mix, alpha } from '../render/paint';
+import { parchment, leather, buttonFace } from '../render/plates';
 import { Input } from '../core/input';
 import { Audio } from '../core/audio';
 import { Engine } from '../core/engine';
@@ -53,52 +55,35 @@ class UIImpl {
     const since = Engine.time - (this.pressT[id] ?? -9);
     const pop = since < 0.25 ? 1 + 0.08 * Math.sin((since / 0.25) * Math.PI) : 1;
     const style = (opts.style ?? 'brass') as Exclude<BtnStyle, 'none'>;
-    const pal: Record<Exclude<BtnStyle, 'none'>, [string, string, string]> = {
-      brass: [P.brass, P.brassDark, P.ink], paper: [P.parchment, P.parchmentShade, P.ink], red: [P.red, P.redDark, P.parchment],
-      teal: [P.teal, P.tealDark, P.parchment], olive: [P.olive, P.oliveDark, P.parchment], ghost: ['rgba(241,223,184,0.15)', 'rgba(0,0,0,0.2)', P.parchment],
-    };
-    const [face, side, txt] = enabled ? pal[style] : [P.parchmentShade, '#9b8462', '#7a6650'];
+    const dark = style === 'brass' || style === 'paper'; // light enamel carries ink-dark captions
     ctx.save();
     ctx.translate(x + w / 2, y + h / 2); ctx.scale(pop * (hover && enabled ? 1.03 : 1), pop * (hover && enabled ? 1.03 : 1)); ctx.translate(-w / 2, -h / 2);
     const dy = down ? 3 : 0;
-    pen.use(ctx, 0.5);
-    pen.begin().rrect(0, 5, w, h, 12).fill(P.ink);
-    pen.begin().rrect(0, dy, w, h, 12).ink(side, 3);
-    pen.begin().rrect(3, dy + 2, w - 6, h - 8, 10).fill(face);
-    ctx.fillStyle = 'rgba(255,255,240,0.22)'; ctx.fillRect(10, dy + 5, w - 20, 3);
-    if (style === 'brass' && enabled) { ctx.fillStyle = P.brassDark; for (const [rx, ry] of [[8, 8], [w - 8, 8]]) { ctx.beginPath(); ctx.arc(rx, ry + dy, 2, 0, 7); ctx.fill(); } }
+    buttonFace(ctx, w, h, enabled ? style : 'off', down);
     if (focused) { ctx.strokeStyle = P.goldLight; ctx.lineWidth = 3; ctx.setLineDash([6, 4]); ctx.strokeRect(-4, dy - 4, w + 8, h + 8); ctx.setLineDash([]); }
     const size = opts.size ?? Math.min(26, h * 0.46);
     let tx = w / 2;
     if (opts.icon) { opts.icon(ctx, 26, dy + h / 2 - 2); tx = w / 2 + 12; }
     const ty = opts.sub ? dy + h * 0.38 : dy + h / 2 - 1;
-    inkText(ctx, label, tx, ty, size, txt === P.ink ? P.parchment : txt, { outline: txt === P.ink ? Math.max(3, size * 0.16) : Math.max(2.5, size * 0.13), shadow: false, outlineColor: P.ink });
-    if (opts.sub) bodyText(ctx, opts.sub, tx, dy + h * 0.72, Math.min(16, size * 0.7), txt === P.ink ? P.ink : P.parchment, 'center');
+    if (style === 'paper' && enabled) inkText(ctx, label, tx, ty, size, P.ink, { outline: 0, shadow: false });
+    else inkText(ctx, label, tx, ty, size, enabled ? P.paper : '#e6d8b8', { outline: Math.max(2.5, size * 0.15), shadow: false, outlineColor: enabled ? P.ink : '#7a6650' });
+    if (opts.sub) bodyText(ctx, opts.sub, tx, dy + h * 0.72, Math.min(16, size * 0.7), dark || !enabled ? P.ink : P.paper, 'center');
     ctx.restore();
   }
 }
 export const UI = new UIImpl();
 
-/** Paper panel with ink border, slight tilt option and tape. */
-export function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, opts: { color?: string; tape?: boolean; rot?: number; shadow?: boolean; border?: number } = {}) {
+const LEATHER = '#3b2a20';
+/** Paper sheet, or a leather instrument plate when asked for in the dark colour. */
+export function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, opts: { color?: string; tape?: boolean } = {}) {
   ctx.save();
-  if (opts.rot) { ctx.translate(x + w / 2, y + h / 2); ctx.rotate(opts.rot); ctx.translate(-x - w / 2, -y - h / 2); }
-  pen.use(ctx, 0.6);
-  if (opts.shadow !== false) { ctx.fillStyle = 'rgba(30,15,10,0.35)'; ctx.fillRect(x + 6, y + 8, w, h); }
-  pen.begin().m(x, y + 4).l(x + w * 0.3, y).l(x + w * 0.7, y + 2).l(x + w, y).l(x + w - 2, y + h * 0.5).l(x + w, y + h).l(x + w * 0.6, y + h - 2).l(x + w * 0.2, y + h).l(x, y + h - 3).l(x + 2, y + h * 0.5).close();
-  pen.fill(opts.color ?? P.parchment);
-  ctx.save(); ctx.clip();
-  ctx.globalAlpha = 0.7; ctx.fillStyle = ctx.createPattern(grain(), 'repeat')!; ctx.fillRect(x, y, w, h); ctx.globalAlpha = 1;
-  const g = ctx.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.3, x + w / 2, y + h / 2, Math.max(w, h) * 0.7);
-  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(120,70,30,0.25)');
-  ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-  ctx.restore();
-  pen.stroke(opts.border ?? 3);
+  if (opts.color === LEATHER) leather(ctx, x, y, w, h); else parchment(ctx, x, y, w, h, opts.color);
   if (opts.tape) {
     for (const [tx, rot] of [[x + 18, -0.5], [x + w - 18, 0.5]]) {
       ctx.save(); ctx.translate(tx, y + 2); ctx.rotate(rot);
-      ctx.fillStyle = 'rgba(230,215,170,0.8)'; ctx.fillRect(-20, -8, 40, 16);
-      ctx.strokeStyle = 'rgba(42,26,20,0.3)'; ctx.lineWidth = 1; ctx.strokeRect(-20, -8, 40, 16);
+      ctx.fillStyle = 'rgba(40,20,12,0.25)'; ctx.fillRect(-18, -5, 38, 15);
+      ctx.fillStyle = 'rgba(238,222,174,0.86)'; ctx.beginPath(); ctx.moveTo(-20, -8); ctx.lineTo(20, -8); ctx.lineTo(17, -4); ctx.lineTo(20, 0); ctx.lineTo(17, 4); ctx.lineTo(20, 8); ctx.lineTo(-20, 8); ctx.lineTo(-17, 4); ctx.lineTo(-20, 0); ctx.lineTo(-17, -4); ctx.fill();
+      ctx.fillStyle = 'rgba(255,252,236,0.4)'; ctx.fillRect(-17, -6, 34, 3);
       ctx.restore();
     }
   }
@@ -107,11 +92,16 @@ export function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: nu
 
 /** Banner ribbon with text. */
 export function ribbon(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, text: string, color: string = P.red, size = 28) {
-  pen.use(ctx, 0.6);
-  const h = size * 1.6;
-  for (const s of [-1, 1]) pen.begin().m(cx + s * w / 2 - s * 10, cy - h / 2 + 8).l(cx + s * (w / 2 + 30), cy - h / 2 + 8).l(cx + s * (w / 2 + 18), cy + 6).l(cx + s * (w / 2 + 30), cy + h / 2 + 8).l(cx + s * w / 2 - s * 10, cy + h / 2 + 8).close().ink(color === P.red ? P.redDark : color, 3);
-  pen.begin().rrect(cx - w / 2, cy - h / 2, w, h, 4).ink(color, 3);
-  inkText(ctx, text, cx, cy + 2, size, P.parchment, { outline: size * 0.15 });
+  pen.use(ctx, 0.4);
+  const h = size * 1.6, tail = mix(color, '#1c0c10', 0.42);
+  for (const s of [-1, 1]) {
+    pen.begin().m(cx + s * w / 2 - s * 18, cy - h / 2 + 9).l(cx + s * (w / 2 + 34), cy - h / 2 + 9).l(cx + s * (w / 2 + 20), cy + 9).l(cx + s * (w / 2 + 34), cy + h / 2 + 9).l(cx + s * w / 2 - s * 18, cy + h / 2 + 9).close().ink(tail, 3);
+    pen.begin().m(cx + s * w / 2, cy + h / 2).l(cx + s * (w / 2 - 18), cy + h / 2 + 9).l(cx + s * (w / 2 - 18), cy + h / 2).close().ink(mix(color, '#10060a', 0.7), 2);
+  }
+  const g = ctx.createLinearGradient(0, cy - h / 2, 0, cy + h / 2); g.addColorStop(0, mix(color, '#fff0d0', 0.22)); g.addColorStop(0.45, color); g.addColorStop(1, mix(color, '#1c0c10', 0.25));
+  pen.begin().rrect(cx - w / 2, cy - h / 2, w, h, 3).ink(g, 3);
+  ctx.strokeStyle = alpha(P.goldLight, 0.7); ctx.lineWidth = 1.4; ctx.strokeRect(cx - w / 2 + 6, cy - h / 2 + 5, w - 12, h - 10);
+  inkText(ctx, text, cx, cy + 2, size, P.paper, { outline: size * 0.15 });
 }
 
 export function fadeIn(ctx: CanvasRenderingContext2D, t: number, W: number, H: number, dur = 0.5) {

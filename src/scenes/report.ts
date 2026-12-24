@@ -2,7 +2,7 @@ import { Engine, type Scene } from '../core/engine';
 import { Audio } from '../core/audio';
 import { Save } from '../core/save';
 import { P } from '../render/palette';
-import { inkText, bodyText, pen } from '../render/ink';
+import { inkText, bodyText, caption, pen } from '../render/ink';
 import { clamp, easeOutBack } from '../core/math';
 import { UI, panel, fadeIn, ribbon } from './ui';
 import { go } from './router';
@@ -37,12 +37,14 @@ export class ReportScene implements Scene {
     const W = Engine.W, H = Engine.H, r = this.r, t = this.t;
     drawBackdrop(ctx, W, H, t * 10, -40, t, { biome: BIOMES[r.region] });
     ctx.fillStyle = 'rgba(30,18,12,0.45)'; ctx.fillRect(0, 0, W, H);
-    drawPost(ctx, W, H, t);
+    drawPost(ctx, W, H, t, BIOMES[r.region]);
     const T = 10 + Engine.safe.t * 0.5;
     ribbon(ctx, W / 2, T + 30, Math.min(420, W * 0.5), r.success ? 'WELCOME HOME!' : 'BALLOON DOWN', r.success ? P.olive : P.red, 28);
     const sub = r.success ? `${BIOMES[r.region].name} · ${r.kills} zombies dealt with · ${r.maxHangers} on the basket at once` : r.why === 'bail' ? 'Jerry bailed out and limped home with what fit in his pockets.' : r.why === 'envelope' ? 'The envelope tore open. Jerry crash-landed and crawled home.' : r.why === 'fuel' ? 'Out of fuel and stranded. Jerry walked home with what he could carry.' : 'The dead overran the basket. Jerry barely made it back.';
-    bodyText(ctx, sub, W / 2, T + 70, 16, P.parchment, 'center');
-    const pw = Math.min(W - 30, 900), px = W / 2 - pw / 2, py = T + 88, ph = H - py - 70 - Engine.safe.b * 0.5;
+    caption(ctx, sub, W / 2, T + 72, 17, P.paper, 'center');
+    const pw = Math.min(W - 30, 900), px = W / 2 - pw / 2, py = T + 88;
+    const rows = Math.max(46 + RES_KEYS.filter((k) => r.gains[k]).length * 24 + 50, 50 + r.rescued.length * 36 + (r.xp.length + r.injured.length + r.lost.length) * 19 + 20, 240);
+    const ph = Math.min(H - py - 70 - Engine.safe.b * 0.5, rows);
     const colW = pw / 3 - 8;
     // loot
     panel(ctx, px, py, colW, ph, { color: P.parchment });
@@ -95,7 +97,7 @@ export class ReportScene implements Scene {
     else nl('Save up — every trip counts.', P.inkSoft);
     if (s.crew.length && s.aboard.length < 1) nl('Tip: put crew ABOARD in the Crew screen!', P.redDark, 13);
     // buttons
-    const by = H - 58 - Engine.safe.b * 0.5;
+    const by = Math.min(H - 58 - Engine.safe.b * 0.5, py + ph + 26);
     UI.button(ctx, 'haven', W / 2 - 240, by, 150, 48, 'HAVEN', () => go(Scenes.haven), { style: 'olive', size: 20, keys: ['Enter', 'Escape'] });
     UI.button(ctx, 'shop', W / 2 - 80, by, 160, 48, 'WORKSHOP', () => go(Scenes.workshop), { style: 'brass', size: 20, sub: affordable.length ? `${affordable.length} upgrades ready` : undefined });
     UI.button(ctx, 'again', W / 2 + 90, by, 150, 48, 'FLY AGAIN', () => { Audio.ignite(); go(Scenes.play, { region: r.region }); }, { style: 'red', size: 20 });

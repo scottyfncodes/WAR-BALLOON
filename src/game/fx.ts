@@ -1,11 +1,13 @@
 import { Engine } from '../core/engine';
+import { calmFx } from '../core/save';
+import { glow, LIGHT } from '../render/light';
 import { P } from '../render/palette';
 import { pen, inkText, FONT_TITLE } from '../render/ink';
 import { rand, pick, clamp, easeOutBack } from '../core/math';
 
 interface Part {
   kind: 'smoke' | 'debris' | 'spark' | 'flame' | 'star' | 'ring' | 'flash' | 'dust' | 'feather' | 'drop' | 'confetti' | 'soot' | 'gring';
-  x: number; y: number; vx: number; vy: number; life: number; max: number; r: number; rot: number; vr: number; color: string; grav: number; drag: number;
+  x: number; y: number; vx: number; vy: number; life: number; max: number; r: number; rot: number; vr: number; color: string; grav: number; drag: number; hot?: boolean;
 }
 interface Popup { x: number; y: number; text: string; color: string; life: number; max: number; size: number; vy: number; }
 interface Burst { x: number; y: number; text: string; life: number; max: number; size: number; rot: number; color: string; }
@@ -31,8 +33,9 @@ export class FX {
     this.add({ kind: 'ring', x, y, r: 10 * s, life: 0.35, max: 0.35, color: P.parchment });
     for (let i = 0; i < 9 * s + 3; i++) {
       const a = rand(0, Math.PI * 2), sp = rand(30, 110) * s;
-      this.add({ kind: 'smoke', x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 40, r: rand(10, 20) * Math.sqrt(s), life: rand(0.7, 1.3), max: 1.3, color: pick([P.smoke, P.smokeLight, '#6d5e58']), drag: 2.4, grav: -20 });
+      this.add({ kind: 'smoke', x: x + Math.cos(a) * 10, y: y + Math.sin(a) * 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 40, r: rand(10, 20) * Math.sqrt(s), life: rand(0.7, 1.3), max: 1.3, color: pick([P.smoke, P.smokeLight, '#6d5e58']), drag: 2.4, grav: -20, hot: true });
     }
+    for (let i = 0; i < 6 * s; i++) this.add({ kind: 'spark', x: x + rand(-26, 26) * s, y: y + rand(-20, 20) * s, vx: rand(-40, 40), vy: rand(-90, -30), r: 1.4, life: rand(0.7, 1.4), max: 1.4, color: pick([P.flame1, P.flame2]), grav: -30, drag: 1.2 }); // embers
     for (let i = 0; i < 8 * s; i++) {
       const a = rand(-Math.PI, 0), sp = rand(120, 320) * s;
       this.add({ kind: 'debris', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, r: rand(2.5, 6), life: rand(0.8, 1.5), max: 1.5, color: pick([P.rust, P.steelDark, P.brownDark, P.ink, P.olive]), grav: 700, vr: rand(-12, 12), drag: 0.4 });
@@ -99,10 +102,14 @@ export class FX {
       const t = clamp(p.life / p.max, 0, 1);
       switch (p.kind) {
         case 'smoke': case 'dust': case 'soot': {
-          ctx.globalAlpha = Math.min(1, t * 1.6) * (p.kind === 'dust' ? 0.7 : 0.9);
+          ctx.globalAlpha = Math.min(1, t * 1.6) * (p.kind === 'dust' ? 0.6 : 0.9);
           const r = p.r * (p.kind === 'smoke' ? (0.6 + (1 - t) * 0.6) : 1);
-          pen.begin().ell(p.x, p.y, r, r * 0.9).ink(p.color, p.kind === 'smoke' ? 2 : 0);
-          if (p.kind === 'smoke') { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(p.x - r * 0.3, p.y - r * 0.3, r * 0.35, 0, 7); ctx.fill(); }
+          pen.begin().ell(p.x, p.y, r, r * 0.9).ink(p.color, p.kind === 'smoke' ? 1.8 * t + 0.4 : 0);
+          if (p.kind === 'smoke') { // a modelled puff: shaded belly, sunlit shoulder, and fire still inside while it is young
+            ctx.fillStyle = 'rgba(40,16,24,0.26)'; ctx.beginPath(); ctx.ellipse(p.x + r * 0.16, p.y + r * 0.3, r * 0.76, r * 0.52, 0.3, 0, 7); ctx.fill();
+            ctx.fillStyle = 'rgba(255,248,226,0.34)'; ctx.beginPath(); ctx.ellipse(p.x - r * 0.3, p.y - r * 0.34, r * 0.42, r * 0.3, -0.6, 0, 7); ctx.fill();
+            if (p.hot && t > 0.55) glow(ctx, p.x, p.y, r * 1.7, LIGHT.fire, (t - 0.55) * 1.6);
+          }
           ctx.globalAlpha = 1;
           break;
         }
@@ -111,15 +118,20 @@ export class FX {
           pen.begin().poly([[-p.r, -p.r * 0.6], [p.r, -p.r * 0.8], [p.r * 0.7, p.r * 0.7], [-p.r * 0.8, p.r * 0.5]]).ink(p.color, 1.5);
           ctx.restore(); break;
         case 'spark':
+          glow(ctx, p.x, p.y, 9, LIGHT.warm, 0.5 * t);
           ctx.strokeStyle = p.color; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke(); break;
         case 'flame':
-          ctx.globalAlpha = t; pen.begin().ell(p.x, p.y, p.r * t + 1, (p.r * t + 1) * 1.3).ink(t > 0.5 ? P.flame2 : P.flame3, 1.5); ctx.globalAlpha = 1; break;
+          glow(ctx, p.x, p.y, p.r * 2.6, LIGHT.fire, 0.42 * t);
+          ctx.globalAlpha = t; pen.begin().m(p.x - p.r * t, p.y).q(p.x - p.r * t, p.y - p.r * t * 0.9, p.x + Math.sin(p.rot + t * 9) * 3, p.y - p.r * t * 2.1).q(p.x + p.r * t, p.y - p.r * t * 0.9, p.x + p.r * t, p.y).q(p.x, p.y + p.r * t * 1.1, p.x - p.r * t, p.y).close().ink(t > 0.5 ? P.flame2 : P.flame3, 1.3);
+          if (t > 0.35) { ctx.fillStyle = P.flame1; ctx.beginPath(); ctx.ellipse(p.x, p.y - p.r * t * 0.2, p.r * t * 0.42, p.r * t * 0.66, 0, 0, 7); ctx.fill(); }
+          ctx.globalAlpha = 1; break;
         case 'star': {
           const k = 1 - t; const r = p.r * (0.5 + easeOutBack(Math.min(1, k * 2.2)) * 0.7);
           const pts: number[][] = []; const n = 9;
           for (let i = 0; i < n * 2; i++) { const a = p.rot + (i / (n * 2)) * Math.PI * 2; const rr = i % 2 === 0 ? r : r * 0.55; pts.push([p.x + Math.cos(a) * rr, p.y + Math.sin(a) * rr]); }
-          pen.begin().poly(pts).ink(p.color, 3);
+          const g = ctx.createRadialGradient(p.x, p.y, r * 0.08, p.x, p.y, r); g.addColorStop(0, '#fffbe0'); g.addColorStop(0.34, P.flame1); g.addColorStop(0.66, p.color); g.addColorStop(1, P.flame3);
+          pen.begin().poly(pts).ink(g, 3);
           break;
         }
         case 'ring': {
@@ -131,6 +143,7 @@ export class FX {
           ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * (0.4 + k * 1.4), p.r * (0.1 + k * 0.25), 0, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1; break;
         }
         case 'flash':
+          if (p.r > 20) glow(ctx, p.x, p.y, p.r * 4.4, LIGHT.fire, calmFx() ? 0.3 * t : 0.85 * t);
           ctx.globalAlpha = t; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; break;
         case 'feather': case 'confetti':
           ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.globalAlpha = Math.min(1, t * 2);

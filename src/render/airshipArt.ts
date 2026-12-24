@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { glow, LIGHT } from './light';
 import { pen, cel, inkText } from './ink';
 import { drawBalloon, drawJerry, MOUTH_Y, type Expr, type ArmPose, type BalloonLook } from './balloonArt';
 import { drawCharacterMini } from './crewArt';
@@ -86,7 +87,7 @@ export function drawAirship(ctx: CanvasRenderingContext2D, a: AirshipLook) {
   const look: BalloonLook = {
     t: a.t, facing: f, tilt: 0, squash: a.squash, wobble: a.wobble, burner: 0, levels: { envelope: L('skin'), fins: 0, buoy: 0 }, paint: a.decor.paint ?? 'classic',
     damage: Math.round(a.envDamage * 4), expr: a.expr, arm: a.arm, lookX: a.lookX, lookY: a.lookY, blink: a.blink, scarf: a.scarf, bombs: 0, bombCap: 0, propSpin: 0, boosting: false,
-    shield: false, flash: false, goggleDown: a.goggleDown, inflate: a.inflate, size: envS, envelopeOnly: true, zap: a.zap, dizzy: a.dizzy,
+    shield: false, flash: false, glow: a.burner, goggleDown: a.goggleDown, inflate: a.inflate, size: envS, envelopeOnly: true, zap: a.zap, dizzy: a.dizzy,
   };
   drawBalloon(ctx, look, 0.6);
   ctx.restore();
@@ -109,8 +110,8 @@ export function drawAirship(ctx: CanvasRenderingContext2D, a: AirshipLook) {
       const [x2, y2] = rigEnds[i], [x1, y1] = rigTops[i];
       for (let k = 1; k < 7; k++) {
         const u = k / 7; const lx = x1 + (x2 - x1) * u, ly = y1 + (y2 - y1) * u + Math.sin(u * Math.PI) * 4;
-        if (lights === 'lanterns') { pen.begin().rrect(lx - 3, ly, 6, 7, 2).ink(k % 2 ? P.red : P.gold, 1); ctx.fillStyle = 'rgba(255,220,120,0.25)'; ctx.beginPath(); ctx.arc(lx, ly + 4, 7, 0, 7); ctx.fill(); }
-        else { const on = Math.floor(a.t * 4 + k + i) % 2 === 0; ctx.fillStyle = on ? [P.goldLight, P.redBright, P.tealLight][k % 3] : '#6a5a4a'; ctx.beginPath(); ctx.arc(lx, ly + 2, 2.2, 0, 7); ctx.fill(); }
+        if (lights === 'lanterns') { pen.begin().rrect(lx - 3, ly, 6, 7, 2).ink(k % 2 ? P.red : P.gold, 1); glow(ctx, lx, ly + 4, 17, LIGHT.warm, 0.5); }
+        else { const on = Math.floor(a.t * 4 + k + i) % 2 === 0; ctx.fillStyle = on ? [P.goldLight, P.redBright, P.tealLight][k % 3] : '#6a5a4a'; ctx.beginPath(); ctx.arc(lx, ly + 2, 2.2, 0, 7); ctx.fill(); if (on) glow(ctx, lx, ly + 2, 10, LIGHT.warm, 0.4); }
       }
     }
   }
@@ -124,6 +125,7 @@ export function drawAirship(ctx: CanvasRenderingContext2D, a: AirshipLook) {
     if (a.burner > 0.02) {
       const fl = a.burner * (a.boosting > 0 ? 1.5 : 1);
       const fh = (22 + fl * 30 + flick * 4) * (L('burner') >= 3 ? 1.2 : 1), fw = 7 + fl * 4;
+      glow(ctx, bx, by - fh * 0.5, 40 + fl * 34 + flick * 4, LIGHT.fire, 0.5 * fl);
       pen.begin().m(bx - fw, by - 2).q(bx - fw * 1.2, by - fh * 0.5, bx + flick * 2, by - fh).q(bx + fw * 1.2, by - fh * 0.5, bx + fw, by - 2).close().ink(P.flame3, 2.2);
       pen.begin().m(bx - fw * 0.6, by - 3).q(bx - fw * 0.7, by - fh * 0.45, bx - flick * 1.5, by - fh * 0.75).q(bx + fw * 0.7, by - fh * 0.4, bx + fw * 0.6, by - 3).close().fill(P.flame2);
       pen.begin().m(bx - fw * 0.3, by - 4).q(bx, by - fh * 0.5, bx, by - fh * 0.42).q(bx + fw * 0.3, by - fh * 0.25, bx + fw * 0.3, by - 4).close().fill(P.flame1);

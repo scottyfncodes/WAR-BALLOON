@@ -107,6 +107,11 @@ export function bodyText(ctx: CanvasRenderingContext2D, s: string, x: number, y:
   ctx.textAlign = align; ctx.textBaseline = baseline; ctx.fillStyle = color; ctx.fillText(s, x, y);
 }
 
+/** Handwritten caption that has to read over scenery. */
+export function caption(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, size: number, color: string = P.paper, align: CanvasTextAlign = 'left') {
+  inkText(ctx, s, x, y, size, color, { align, font: FONT_BODY, outline: 3.4, shadow: false, outlineColor: 'rgba(42,26,20,0.82)' });
+}
+
 /** Wrap text into lines that fit width. */
 export function wrapText(ctx: CanvasRenderingContext2D, s: string, maxW: number, size: number, font = FONT_BODY): string[] {
   ctx.font = `${size}px ${font}`;

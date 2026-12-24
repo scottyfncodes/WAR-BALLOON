@@ -1,5 +1,7 @@
 import { P } from '../render/palette';
 import { pen, inkText } from '../render/ink';
+import { knob } from '../render/plates';
+import { glow, LIGHT } from '../render/light';
 import { Input, type Ptr } from '../core/input';
 import { Engine } from '../core/engine';
 import { clamp, buzz } from '../core/math';
@@ -71,26 +73,23 @@ export class TouchControls {
     const home = this.stickHome();
     const sx = this.stick.ptr ? this.stick.ox : home.x, sy = this.stick.ptr ? this.stick.oy : home.y;
     ctx.globalAlpha = this.stick.ptr ? 0.85 : 0.45;
-    pen.begin().ell(sx, sy, 60, 60).ink('rgba(42,26,20,0.35)', 3);
-    pen.begin().ell(sx, sy, 60, 60).stroke(2, P.brass);
+    pen.begin().ell(sx, sy, 60, 60).ink('rgba(30,16,14,0.42)', 5); pen.begin().ell(sx, sy, 60, 60).stroke(2.6, P.brass);
     ctx.fillStyle = P.parchment;
     for (const [ax, ay, rot] of [[0, -44, 0], [44, 0, Math.PI / 2], [0, 44, Math.PI], [-44, 0, -Math.PI / 2]] as [number, number, number][]) { ctx.save(); ctx.translate(sx + ax, sy + ay); ctx.rotate(rot); ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(6, 3); ctx.lineTo(-6, 3); ctx.closePath(); ctx.fill(); ctx.restore(); }
     const kx = sx + this.stick.vx * 56, ky = sy + this.stick.vy * 56;
-    pen.begin().ell(kx, ky, 28, 28).ink(P.brass, 3);
+    ctx.save(); ctx.translate(kx, ky); knob(ctx, 28, '#8a5a34'); ctx.restore();
     if (!this.stick.ptr) inkText(ctx, 'FLY · wiggle to shake', sx, sy + 80, 12, P.parchment, { outline: 3 });
     ctx.globalAlpha = 1;
     for (const b of this.buttons()) {
       const held = !!this.held[b.id];
       const ready = b.id === 'shake' ? info.shakeReady : b.id === 'flame' ? info.flameReady : b.id === 'boost' ? info.boostReady : b.id === 'drop' ? (info.ammo > 0 ? 1 : 0) : 1;
       const urgent = b.id === 'shake' && info.hangers > 0 && ready >= 1;
-      ctx.globalAlpha = ready < 1 ? 0.5 : 0.88;
+      ctx.globalAlpha = ready < 1 ? 0.55 : 0.94;
       const s = (held ? 0.92 : 1 + (this.flash[b.id] ?? 0)) * (urgent ? 1 + 0.08 * Math.sin(info.t * 14) : 1);
       ctx.save(); ctx.translate(b.x, b.y); ctx.scale(s, s);
-      if (urgent) { ctx.fillStyle = 'rgba(255,216,119,0.35)'; ctx.beginPath(); ctx.arc(0, 0, b.r + 12, 0, 7); ctx.fill(); }
-      pen.begin().ell(0, 4, b.r, b.r).fill(P.ink);
-      pen.begin().ell(0, 0, b.r, b.r).ink(b.color, 3.5);
-      if (ready < 1) { ctx.fillStyle = 'rgba(42,26,20,0.5)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, b.r - 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - ready)); ctx.closePath(); ctx.fill(); }
-      pen.begin().ell(-b.r * 0.25, -b.r * 0.3, b.r * 0.45, b.r * 0.3).fill('rgba(255,250,230,0.25)');
+      if (urgent) glow(ctx, 0, 0, b.r * 1.75, LIGHT.warm, 0.75);
+      knob(ctx, b.r, b.color);
+      if (ready < 1) { ctx.fillStyle = 'rgba(42,26,20,0.5)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, b.r * 0.86, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - ready)); ctx.closePath(); ctx.fill(); }
       drawBtnIcon(ctx, b.id === 'drop' ? info.weapon : b.id, b.r);
       if (b.id === 'cycle') drawBtnIcon(ctx, 'cycle', b.r);
       else inkText(ctx, b.id === 'hook' && info.hookOut ? 'REEL' : b.label, 0, b.r * 0.52, Math.max(11, b.r * 0.3), P.parchment, { outline: 3, shadow: false });

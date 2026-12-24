@@ -42,12 +42,12 @@ export function resourceBar(ctx: CanvasRenderingContext2D, x: number, y: number,
   const s = Save.data;
   const step = Math.min(70, (maxW - 16) / RES_KEYS.length);
   const w = RES_KEYS.length * step + 12;
-  panel(ctx, x, y, w, 38, { color: '#3b2a20', border: 2.5 });
+  panel(ctx, x, y, w, 38, { color: '#3b2a20' });
   RES_KEYS.forEach((k, i) => {
     const cx = x + 20 + i * step;
     ctx.save(); ctx.translate(cx, y + 20); ctx.scale(0.8, 0.8); drawResIcon(ctx, k, 11, 0); ctx.restore();
     const f = flash[k] ?? 0;
-    inkText(ctx, String(s.res[k]), cx + 15, y + 21, 17 + f * 6, f > 0 ? P.goldLight : P.parchment, { align: 'left', outline: 3, shadow: false });
+    inkText(ctx, String(s.res[k]), cx + 15, y + 21, (step < 54 ? 14 : 17) + f * 6, f > 0 ? P.goldLight : P.parchment, { align: 'left', outline: 3, shadow: false });
   });
   return w;
 }

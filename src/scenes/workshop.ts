@@ -2,8 +2,9 @@ import { Engine, type Scene } from '../core/engine';
 import { Audio } from '../core/audio';
 import { Save } from '../core/save';
 import { P } from '../render/palette';
-import { pen, inkText, bodyText, wrapText, makeCanvas, daub } from '../render/ink';
-import { clamp, RNG, rand } from '../core/math';
+import { pen, inkText, bodyText, caption, wrapText } from '../render/ink';
+import { drawHangar } from '../render/sets';
+import { clamp, rand } from '../core/math';
 import { UI, panel, fadeIn } from './ui';
 import { go } from './router';
 import { Scenes } from './registry';
@@ -22,24 +23,6 @@ const QUIPS = [
   'Granny Gert: "Spikes on the rim. Let \'em try climbing THAT."',
   'Granny Gert: "Every patch on that bag is a story, Jerry."',
 ];
-
-let hangar: { c: HTMLCanvasElement; W: number } | null = null;
-function paintHangar(W: number, H: number) {
-  const [c, x] = makeCanvas(W, H);
-  const rng = new RNG(42);
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5a3f2b'); g.addColorStop(1, '#2f2018');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  for (let px = 0; px < W; px += 46) {
-    x.fillStyle = rng.pick(['#6b4a31', '#614330', '#704e35', '#5e412d']); x.fillRect(px, 0, 44, H);
-    x.fillStyle = 'rgba(0,0,0,0.25)'; x.fillRect(px + 44, 0, 2, H);
-    for (let k = 0; k < 3; k++) daub(x, px + 22, rng.range(0, H), 18, '#4a3322', 0.2, rng.next() * 99);
-  }
-  x.fillStyle = '#2a1d14'; x.fillRect(0, H * 0.86, W, H * 0.14);
-  const lg = x.createRadialGradient(W * 0.22, 30, 10, W * 0.22, 220, H * 0.8); lg.addColorStop(0, 'rgba(255,220,150,0.35)'); lg.addColorStop(1, 'rgba(255,220,150,0)');
-  x.fillStyle = lg; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#3a2a1c'; x.fillRect(0, 0, W, 22);
-  return c;
-}
 
 type Tab = Category | 'decor';
 
@@ -76,9 +59,8 @@ export class WorkshopScene implements Scene {
   render(ctx: CanvasRenderingContext2D) {
     UI.begin();
     const W = Engine.W, H = Engine.H, s = Save.data, t = this.t;
-    if (!hangar || hangar.W !== W) hangar = { c: paintHangar(W, H), W };
-    ctx.drawImage(hangar.c, 0, 0);
     const T = 8 + Engine.safe.t * 0.5, Lx = 10 + Engine.safe.l;
+    drawHangar(ctx, W, H, Lx + W * 0.42 * 0.5);
     // ---- preview ----
     const levels = { ...s.levels };
     let decor = { ...s.decor };
@@ -88,7 +70,7 @@ export class WorkshopScene implements Scene {
     if (selD) decor = { ...decor, [selD.slot]: selD.id };
     const st = computeStats(levels);
     const leftW = W * 0.42;
-    const px = Lx + leftW * 0.48, py = H * 0.8;
+    const px = Lx + leftW * 0.5, py = H * 0.8;
     const scale = [1.2, 1.1, 0.95, 0.86, 0.74][st.tier];
     const cel = this.celebrate, hop = cel > 0 ? Math.abs(Math.sin(cel * 8)) * 10 * cel : 0;
     drawMenuAirship(ctx, px, py - 20 * scale - hop + Math.sin(t * 1.4) * 4, scale, t, { decor, burner: cel > 0 ? 1 : (Math.sin(t * 0.8) > 0.6 ? 0.6 : 0), expr: cel > 0 ? 'cheer' : 'happy', arm: cel > 0 ? 'cheer' : 'rest', wobble: cel * 0.5, gunAim: Math.sin(t) * 0.6 + 0.4, ladder: selU?.id === 'ladder' ? 60 + Math.sin(t * 2) * 10 : 0, flaming: selU?.id === 'flamer' && Math.sin(t * 2) > 0.3 ? 1 : 0 }, levels);
@@ -97,12 +79,12 @@ export class WorkshopScene implements Scene {
     const cur = computeStats(s.levels);
     const statLine = (label: string, a: number | string, b: number | string, y: number) => { bodyText(ctx, label, Lx + 8, y, 14, P.parchment); inkText(ctx, String(b), Lx + 128, y, 14, a !== b ? P.goldLight : P.parchment, { align: 'left', outline: 3, shadow: false }); };
     const sy = H - 92 - Engine.safe.b * 0.5;
-    panel(ctx, Lx, sy - 14, 200, 84, { color: '#3b2a20', border: 2 });
+    panel(ctx, Lx, sy - 14, 200, 84, { color: '#3b2a20' });
     statLine('Crew seats', cur.seats, st.seats, sy); statLine('Lift', Math.round(cur.liftMul * 100) + '%', Math.round(st.liftMul * 100) + '%', sy + 18);
     statLine('Balloon HP', cur.envHp, st.envHp, sy + 36); statLine('Fuel', Math.round(cur.fuelCap), Math.round(st.fuelCap), sy + 54);
     const qText = cel > 0 ? `Granny Gert: "${this.lastBought}! Now THAT's engineering!"` : QUIPS[this.quip];
     const ql = wrapText(ctx, qText, leftW - 20, 15);
-    ql.forEach((ln, i) => bodyText(ctx, ln, Lx + 6, T + 52 + i * 17, 15, 'rgba(241,223,184,0.9)'));
+    ql.forEach((ln, i) => caption(ctx, ln, Lx + 6, T + 54 + i * 18, 16));
     // ---- right side ----
     const rw = Math.min(W - leftW - 20 - Engine.safe.r, 560), rx = W - rw - 10 - Engine.safe.r;
     resourceBar(ctx, Lx, T, this.flash, Math.min(leftW + 80, rx - Lx - 10));
@@ -155,8 +137,9 @@ export class WorkshopScene implements Scene {
       else if (lockQ) bodyText(ctx, `Needs ${UPGRADES.find((q) => q.id === u.requires![0])!.name} ${u.requires![1]}`, bx + 50, ry + 44, 12, P.redDark, 'center');
       else {
         const cost = u.costs[lv]; const ok = canAfford(cost);
-        ctx.save(); ctx.fillStyle = 'rgba(42,26,20,0.75)'; ctx.fillRect(x + 16, ry + rowH - 22, Math.min(cw - 130, 230), 14); ctx.restore();
-        costRow(ctx, cost, x + 18, ry + rowH - 15, 13);
+        const n = Object.values(cost).filter(Boolean).length;
+        pen.begin().rrect(x + 14, ry + rowH - 25, 12 + n * 48, 18, 6).fill('#3b2a20');
+        costRow(ctx, cost, x + 18, ry + rowH - 16, 14);
         UI.button(ctx, 'buy' + u.id, bx, ry + 26, 96, 36, 'BUY', () => this.buy(u), { style: ok ? 'olive' : 'paper', size: 18, enabled: ok });
       }
     });
@@ -198,7 +181,7 @@ export class WorkshopScene implements Scene {
       else {
         const ok = canAfford(d.cost) && !(d.slot === 'furniture' && computeStats(s.levels).tier < 1);
         UI.button(ctx, 'bd' + d.id, bx, ry + 6, 92, 32, 'BUY', () => this.buyDecor(d), { style: ok ? 'olive' : 'paper', size: 15, enabled: ok });
-        ctx.save(); ctx.fillStyle = 'rgba(42,26,20,0.75)'; ctx.fillRect(bx - 96, ry + 14, 92, 16); ctx.restore();
+        pen.begin().rrect(bx - 98, ry + 12, 94, 20, 6).fill('#3b2a20');
         costRow(ctx, d.cost, bx - 94, ry + 22, 12);
       }
     });

@@ -2,14 +2,15 @@ import { Engine, type Scene } from '../core/engine';
 import { Audio } from '../core/audio';
 import { Save } from '../core/save';
 import { P } from '../render/palette';
-import { pen, inkText, bodyText, wrapText } from '../render/ink';
+import { pen, inkText, bodyText, caption, wrapText } from '../render/ink';
 import { clamp, easeOutBack } from '../core/math';
 import { UI, panel, fadeIn } from './ui';
 import { go } from './router';
 import { Scenes } from './registry';
 import { drawBackdrop, drawPost } from './backdrop';
+import { drawHavenRoof, postcard } from '../render/sets';
 import { drawMenuAirship, resourceBar } from './common';
-import { BIOMES, BIOME_ORDER, regionNeeds, type BiomeId } from '../game/biomes';
+import { type Biome, BIOMES, BIOME_ORDER, regionNeeds, type BiomeId } from '../game/biomes';
 import { Z_INFO } from '../game/zombies';
 import { drawZombie } from '../render/zombieArt';
 import { drawResIcon } from '../game/resources';
@@ -37,6 +38,15 @@ export class HavenScene implements Scene {
     Audio.ignite();
     go(Scenes.play, { region: id });
   }
+  /** a framed view of the region; locked ones are seen through the dark */
+  private view(ctx: CanvasRenderingContext2D, region: Biome, x: number, y: number, w: number, h: number, open: boolean) {
+    const c = postcard(region), sh = (c.width * h) / w;
+    ctx.fillStyle = 'rgba(42,26,20,0.3)'; ctx.fillRect(x + 2, y + 4, w, h);
+    ctx.drawImage(c, 0, c.height - sh, c.width, sh, x, y, w, h);
+    if (!open) { ctx.fillStyle = 'rgba(30,18,24,0.72)'; ctx.fillRect(x, y, w, h); }
+    ctx.strokeStyle = P.paper; ctx.lineWidth = 5; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    pen.use(ctx, 0.3).begin().rect(x - 2, y - 2, w + 4, h + 4).stroke(2.2);
+  }
   render(ctx: CanvasRenderingContext2D) {
     UI.begin();
     const W = Engine.W, H = Engine.H, t = this.t, s = Save.data;
@@ -45,13 +55,8 @@ export class HavenScene implements Scene {
     // rooftop of Haven
     const roofY = H * 0.86;
     pen.use(ctx, 0.3);
-    pen.begin().rect(-10, roofY, W * 0.6 + 10, H - roofY + 10).ink('#6a5040', 3);
-    for (let x = 0; x < W * 0.6; x += 18) pen.begin().rrect(x, roofY - 10, 17, 10, 4).ink(P.parchmentShade, 1.5);
-    for (let x = 20; x < W * 0.6; x += 60) { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x, roofY + 14, 40, 3); }
-    // mooring mast
     const shipX = Math.max(W * 0.3, 230 + Engine.safe.l);
-    pen.begin().m(shipX - 120, roofY - 8).l(shipX - 120, roofY - 210).stroke(5, P.brownDark);
-    pen.begin().m(shipX - 120, roofY - 200).q(shipX - 70, roofY - 160, shipX - 10, roofY - 190).stroke(1.5, P.ink);
+    drawHavenRoof(ctx, W * 0.6, H, roofY, shipX, t);
     const stats = computeStats(s.levels);
     const scale = [1.05, 1.0, 0.96, 0.93, 0.9][stats.tier];
     drawMenuAirship(ctx, shipX, roofY - 26 + Math.sin(t * 1.3) * 3 - 30 * scale, scale, t, { burner: Math.sin(t * 0.8) > 0.6 ? 0.6 : 0, expr: 'happy', arm: t % 7 < 1.5 ? 'wave' : 'rest' });
@@ -67,7 +72,7 @@ export class HavenScene implements Scene {
     const T = 8 + Engine.safe.t * 0.5, Lx = 10 + Engine.safe.l;
     resourceBar(ctx, Lx, T, {}, Math.min(520, W * 0.55));
     inkText(ctx, 'HAVEN', Lx + 8, T + 66, 34, P.goldLight, { align: 'left', outline: 5 });
-    bodyText(ctx, `${s.crew.length} survivors call it home · ${s.stats.expeditions} expeditions flown`, Lx + 10, T + 92, 15, P.parchment);
+    caption(ctx, `${s.crew.length} survivors call it home · ${s.stats.expeditions} expeditions flown`, Lx + 10, T + 92, 16);
     // ---- region card ----
     const cw = clamp(W * 0.42, 330, 430), cx = W - cw - 12 - Engine.safe.r, cy = T + 4, ch = H - cy - 14 - Engine.safe.b * 0.5;
     panel(ctx, cx, cy, cw, ch, { color: P.parchment, tape: true });
@@ -79,17 +84,18 @@ export class HavenScene implements Scene {
     bodyText(ctx, region.tagline, cx + cw / 2, cy + 70, 16, P.inkSoft, 'center');
     // danger skulls
     for (let i = 0; i < 6; i++) { const sx = cx + cw / 2 - 50 + i * 20, sy = cy + 92; pen.begin().ell(sx, sy, 7, 6.5).ink(i < region.danger ? P.redBright : 'rgba(42,26,20,0.2)', 1.5); if (i < region.danger) { ctx.fillStyle = P.ink; ctx.fillRect(sx - 3.5, sy - 1, 2.5, 2.5); ctx.fillRect(sx + 1, sy - 1, 2.5, 2.5); } }
+    this.view(ctx, region, cx + 14, cy + 106, cw - 28, 98, unlocked);
     if (unlocked) {
       // the dead you'll meet
       const kinds = Object.keys(region.zombies) as (keyof typeof Z_INFO)[];
       const zw = Math.min(52, (cw - 30) / kinds.length);
-      kinds.forEach((kd, i) => { ctx.save(); ctx.translate(cx + 15 + zw / 2 + i * zw, cy + 154); ctx.scale(1.05, 1.05); drawZombie(ctx, { kind: kd, pose: 'idle', t: t + i, facing: 1, seed: i * 7 }); ctx.restore(); });
+      kinds.forEach((kd, i) => { ctx.save(); ctx.translate(cx + 15 + zw / 2 + i * zw, cy + 198); ctx.scale(1.15, 1.15); drawZombie(ctx, { kind: kd, pose: 'idle', t: t + i, facing: 1, seed: i * 7 }); ctx.restore(); });
       const newKinds = kinds.filter((kd) => this.idx === 0 || !(BIOMES[BIOME_ORDER[this.idx - 1]].zombies as any)[kd]);
-      if (this.idx > 0 && newKinds.length) bodyText(ctx, 'NEW: ' + newKinds.map((kd) => Z_INFO[kd].name).join(', '), cx + cw / 2, cy + 166, 14, P.redDark, 'center');
+      if (this.idx > 0 && newKinds.length) bodyText(ctx, 'NEW: ' + newKinds.map((kd) => Z_INFO[kd].name).join(', '), cx + cw / 2, cy + 217, 14, P.redDark, 'center');
       const lines = wrapText(ctx, region.intro, cw - 36, 15);
-      lines.slice(0, 4).forEach((ln, i) => bodyText(ctx, ln, cx + 18, cy + 188 + i * 17, 15, P.ink));
+      lines.slice(0, 4).forEach((ln, i) => bodyText(ctx, ln, cx + 18, cy + (this.idx > 0 && newKinds.length ? 236 : 224) + i * 17, 15, P.ink));
       // loot
-      const ly = cy + 188 + Math.min(4, lines.length) * 17 + 10;
+      const ly = cy + 234 + Math.min(4, lines.length) * 17 + 10;
       bodyText(ctx, 'Loot:', cx + 18, ly, 15, P.inkSoft);
       [...new Set(region.loot)].forEach((r, i) => { ctx.save(); ctx.translate(cx + 70 + i * 26, ly); ctx.scale(0.7, 0.7); drawResIcon(ctx, r, 11, t); ctx.restore(); });
       const rec = s.regions[region.id];
@@ -101,11 +107,11 @@ export class HavenScene implements Scene {
       if (lost.length) bodyText(ctx, `Lost out here: ${lost.map((c) => c.name.split(' ')[0]).join(', ')}`, cx + 18, ly + 40, 14, P.redDark);
     } else {
       const prev = BIOMES[BIOME_ORDER[this.idx - 1]];
-      pen.begin().rrect(cx + cw / 2 - 30, cy + 130, 60, 46, 8).ink(P.steelDark, 3);
-      pen.begin().m(cx + cw / 2 - 18, cy + 130).q(cx + cw / 2 - 18, cy + 102, cx + cw / 2, cy + 102).q(cx + cw / 2 + 18, cy + 102, cx + cw / 2 + 18, cy + 130).stroke(6, P.steelDark);
-      bodyText(ctx, 'LOCKED', cx + cw / 2, cy + 200, 22, P.redDark, 'center');
-      bodyText(ctx, `Light the beacon in ${prev.name}`, cx + cw / 2, cy + 226, 16, P.ink, 'center');
-      bodyText(ctx, region.advice, cx + cw / 2, cy + 250, 14, P.inkSoft, 'center');
+      pen.begin().rrect(cx + cw / 2 - 30, cy + 146, 60, 46, 8).ink(P.brass, 3);
+      pen.begin().m(cx + cw / 2 - 18, cy + 146).q(cx + cw / 2 - 18, cy + 118, cx + cw / 2, cy + 118).q(cx + cw / 2 + 18, cy + 118, cx + cw / 2 + 18, cy + 146).stroke(9, P.ink); pen.stroke(5, P.steelLight); ctx.fillStyle = P.ink; ctx.beginPath(); ctx.arc(cx + cw / 2, cy + 165, 5, 0, 7); ctx.fill(); ctx.fillRect(cx + cw / 2 - 2, cy + 165, 4, 13);
+      bodyText(ctx, 'LOCKED', cx + cw / 2, cy + 230, 22, P.redDark, 'center');
+      bodyText(ctx, `Light the beacon in ${prev.name}`, cx + cw / 2, cy + 256, 16, P.ink, 'center');
+      bodyText(ctx, region.advice, cx + cw / 2, cy + 280, 14, P.inkSoft, 'center');
     }
     ctx.restore();
     // arrows

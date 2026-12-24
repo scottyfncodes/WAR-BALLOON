@@ -19,6 +19,11 @@ const fail = (m) => { console.error('SMOKE FAIL:', m); process.exit(1); };
   // fresh save
   await open('?scene=title', 500);
   await ev(`localStorage.clear(); __wb.Save.reset()`);
+  // the empty roster and every region card draw on a new save
+  await open('?scene=crew', 300);
+  await open('?scene=haven', 300);
+  for (let i = 0; i < 6; i++) { await ev(`__wb.Engine.scene.idx=${i}`); await p.waitForTimeout(120); }
+  if (errs.length) fail('menus threw: ' + errs[0]);
   await open('?play=suburbs&seed=3', 2500);
   if (!(await ev(`${E}.ship.launched`))) fail('balloon did not take off');
   if ((await ev(`${E}.zombies.length`)) < 20) fail('too few zombies spawned');

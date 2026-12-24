@@ -2,12 +2,13 @@ import { Engine, type Scene } from '../core/engine';
 import { Audio } from '../core/audio';
 import { Save } from '../core/save';
 import { P } from '../render/palette';
-import { pen, inkText, bodyText, wrapText } from '../render/ink';
+import { pen, inkText, bodyText, caption, wrapText } from '../render/ink';
 import { clamp } from '../core/math';
 import { UI, panel, fadeIn } from './ui';
 import { go } from './router';
 import { Scenes } from './registry';
-import { resourceBar } from './common';
+import { resourceBar, drawMenuAirship } from './common';
+import { drawTower } from '../render/sets';
 import { ROLE_INFO, SPECIALS, XP_LEVELS, MAX_LEVEL, type CrewMember } from '../game/crew';
 import { computeStats } from '../game/upgrades';
 import { BIOMES } from '../game/biomes';
@@ -46,14 +47,11 @@ export class CrewScene implements Scene {
     UI.button(ctx, 'back', W - 100 - Engine.safe.r, T, 90, 38, '◄ HAVEN', () => go(Scenes.haven), { style: 'ghost', size: 15, keys: ['Escape'] });
     inkText(ctx, 'THE CREW', Lx + 6, T + 64, 30, P.goldLight, { align: 'left', outline: 5 });
     const aboard = s.aboard.filter((id) => s.crew.some((c) => c.id === id)).length;
-    bodyText(ctx, `Aboard ${aboard}/${seats} seats · tap a survivor, then ABOARD to bring them along`, Lx + 190, T + 64, 15, P.parchment);
+    caption(ctx, `Aboard ${aboard}/${seats} seats · tap a survivor, then ABOARD to bring them along`, Lx + 190, T + 64, 16);
     // ---- roster ----
-    const lw = clamp(W * 0.5, 340, 520), ly = T + 86, lh = H - ly - 10 - Engine.safe.b * 0.5;
+    const lw = s.crew.length ? clamp(W * 0.5, 340, 520) : W - Lx - 10 - Engine.safe.r, ly = T + 86, lh = H - ly - 10 - Engine.safe.b * 0.5;
     panel(ctx, Lx, ly, lw, lh, { color: P.parchment });
-    if (!s.crew.length) {
-      const lines = wrapText(ctx, 'Nobody here yet but Jerry. Survivors wave from rooftops out in the world — hover low over them and they\'ll climb your rope ladder. Bring them home and they join the crew!', lw - 40, 17);
-      lines.forEach((ln, i) => bodyText(ctx, ln, Lx + 20, ly + 40 + i * 20, 17, P.ink));
-    }
+    if (!s.crew.length) { this.nobody(ctx, Lx, ly, lw, lh, t); return this.finish(ctx, W, H, t); }
     const cols = 2, cw = (lw - 24) / cols, rh = 58, per = Math.max(2, Math.floor((lh - 16) / rh) * cols);
     const pages = Math.ceil(s.crew.length / per); this.page = clamp(this.page, 0, Math.max(0, pages - 1));
     s.crew.slice(this.page * per, this.page * per + per).forEach((c, i) => {
@@ -91,9 +89,10 @@ export class CrewScene implements Scene {
     // level + XP
     inkText(ctx, `LEVEL ${c.level}`, tx, dy + 96, 15, P.ink, { align: 'left', outline: 0, shadow: false });
     const next = XP_LEVELS[c.level] ?? XP_LEVELS[XP_LEVELS.length - 1], prev = XP_LEVELS[c.level - 1];
+    const xw = dx + dw - tx - 92;
     const k = c.level >= MAX_LEVEL ? 1 : (c.xp - prev) / (next - prev);
-    ctx.fillStyle = 'rgba(42,26,20,0.2)'; ctx.fillRect(tx + 70, dy + 90, dw - 160, 10); ctx.fillStyle = P.gold; ctx.fillRect(tx + 70, dy + 90, (dw - 160) * clamp(k, 0, 1), 10);
-    ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2; ctx.strokeRect(tx + 70, dy + 90, dw - 160, 10);
+    ctx.fillStyle = 'rgba(42,26,20,0.2)'; ctx.fillRect(tx + 70, dy + 90, xw, 10); ctx.fillStyle = P.gold; ctx.fillRect(tx + 70, dy + 90, (xw) * clamp(k, 0, 1), 10);
+    ctx.strokeStyle = P.ink; ctx.lineWidth = 1.2; ctx.strokeRect(tx + 70, dy + 90, xw, 10);
     bodyText(ctx, `${c.trips} trips · ${c.kills} zombies`, tx, dy + 118, 14, P.inkSoft);
     let yy = dy + 164;
     const para = (txt: string, col: string = P.ink, size = 15) => { for (const ln of wrapText(ctx, txt, dw - 28, size)) { if (yy > dy + dh - 74) return; bodyText(ctx, ln, dx + 14, yy, size, col); yy += size + 3; } yy += 4; };
@@ -112,6 +111,19 @@ export class CrewScene implements Scene {
       if (c.injured) UI.button(ctx, 'heal', dx + dw / 2 + 6, by, dw / 2 - 18, 46, 'HEAL', () => this.heal(c), { style: 'red', size: 18, enabled: s.res.meds > 0, sub: `1 meds · hurt ${c.injured} trip${c.injured > 1 ? 's' : ''}` });
     }
     this.finish(ctx, W, H, t);
+  }
+  /** Empty roster: show the moment that fills it. */
+  private nobody(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: number) {
+    const W = Engine.W, H = Engine.H, ix = x + 16, iy = y + 16, iw = w - 32, ih = h - 118;
+    ctx.save(); ctx.beginPath(); ctx.rect(ix, iy, iw, ih); ctx.clip(); ctx.translate(0, iy + ih - H + 24); drawBackdrop(ctx, W, H, 900 + t * 5, -20, t); ctx.translate(0, H - 24 - iy - ih);
+    const rx = ix + iw * 0.62, ry = iy + ih - 84;
+    ctx.save(); ctx.translate(rx, ry); ctx.scale(0.7, 0.7); drawTower(ctx, 260); ctx.restore();
+    ctx.save(); ctx.translate(rx + 6, ry - 3); ctx.scale(1.5, 1.5); drawCharacterMini(ctx, { skin: P.skin, coat: P.teal, hair: P.brownDark, hat: 'cap' }, 'cook', t, 'cheer', -1); ctx.restore();
+    inkText(ctx, 'HELP!', rx + 56, ry - 72 - Math.abs(Math.sin(t * 4)) * 4, 20, P.paper, { outline: 4 });
+    drawMenuAirship(ctx, ix + iw * 0.3, iy + ih * 0.7 + Math.sin(t * 1.3) * 5, 0.62, t, { expr: 'happy', arm: 'wave', burner: Math.sin(t) > 0.2 ? 1 : 0 });
+    ctx.restore(); pen.use(ctx, 0.3).begin().rect(ix, iy, iw, ih).stroke(2.6);
+    inkText(ctx, 'NOBODY HERE YET BUT JERRY', x + w / 2, y + h - 78, 22, P.redDark, { outline: 0, shadow: false });
+    wrapText(ctx, 'Survivors wave from rooftops. Hover low over them and they\'ll climb your rope ladder. Bring them home and they join the crew!', w - 60, 17).forEach((ln, i) => bodyText(ctx, ln, x + w / 2, y + h - 50 + i * 21, 17, P.ink, 'center'));
   }
   private finish(ctx: CanvasRenderingContext2D, W: number, H: number, t: number) {
     if (Engine.portrait) drawRotate(ctx, W, H, t);

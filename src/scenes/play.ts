@@ -11,7 +11,8 @@ import { S } from '../game/airship';
 import { RES_KEYS, drawResIcon } from '../game/resources';
 import { ROLE_INFO } from '../game/crew';
 import { BIOMES, type BiomeId } from '../game/biomes';
-import { drawBackdrop, drawPost, drawAmbient } from './backdrop';
+import { tube, altimeterFace } from '../render/plates';
+import { drawBackdrop, drawForeground, drawPost, drawAmbient, drawDanger } from './backdrop';
 import { TouchControls, drawBtnIcon } from './touch';
 import { UI, panel, ribbon, fadeIn } from './ui';
 import { go } from './router';
@@ -79,9 +80,10 @@ export class PlayScene implements Scene {
     drawAmbient(ctx, W, H, e.region, e.time, e.camX, Engine.quality < 1.6 ? 0.55 : 1, 0);
     // danger tint when the balloon is mobbed
     const mob = e.ship.hangers.length + e.ship.boarders.length * 2;
-    if (mob > 0) { ctx.fillStyle = `rgba(150,30,20,${Math.min(0.22, mob * 0.03) * (calm ? 0.85 : 0.7 + 0.3 * Math.sin(e.time * 8))})`; ctx.fillRect(0, 0, W, H); }
+    if (mob > 0) drawDanger(ctx, W, H, Math.min(0.7, 0.16 + mob * 0.08) * (calm ? 0.85 : 0.7 + 0.3 * Math.sin(e.time * 8)));
     if (e.fx.flash > 0) { ctx.fillStyle = `rgba(226,73,58,${e.fx.flash * (calm ? 0.12 : 0.35)})`; ctx.fillRect(0, 0, W, H); }
-    drawPost(ctx, W, H, e.time);
+    drawForeground(ctx, W, H, e.camX, e.camY, e.region);
+    drawPost(ctx, W, H, e.time, e.region);
     this.drawHUD(ctx);
     const s = e.ship, st = s.stats;
     this.touch.draw(ctx, {
@@ -102,32 +104,33 @@ export class PlayScene implements Scene {
     pen.use(ctx, 0.4);
     // ---------- vitals: Jerry, envelope, fuel ----------
     const pw = 190;
-    panel(ctx, L, T, pw, 72, { color: '#3b2a20', border: 3 });
+    panel(ctx, L, T, pw, 70, { color: '#3b2a20' });
     for (let i = 0; i < s.maxHp; i++) {
       const hx = L + 18 + i * 19, hy = T + 17; const full = i < s.hp;
       const beat = full && s.hp === 1 ? 1 + 0.15 * Math.sin(e.time * 10) : 1;
       ctx.save(); ctx.translate(hx, hy); ctx.scale(beat, beat);
-      pen.begin().m(0, 6).q(-10, -2, -7, -6).q(-3, -10, 0, -5).q(3, -10, 7, -6).q(10, -2, 0, 6).close().ink(full ? P.redBright : 'rgba(0,0,0,0.35)', 1.8);
+      pen.begin().m(0, 6).q(-10, -2, -7, -6).q(-3, -10, 0, -5).q(3, -10, 7, -6).q(10, -2, 0, 6).close().ink(full ? P.redBright : 'rgba(0,0,0,0.45)', 1.8);
+      if (full) { ctx.fillStyle = 'rgba(255,240,220,0.75)'; ctx.beginPath(); ctx.ellipse(-3.6, -4.4, 2, 1.3, -0.6, 0, 7); ctx.fill(); }
       ctx.restore();
     }
     bodyText(ctx, 'JERRY', L + 26 + s.maxHp * 19, T + 17, 13, P.parchment);
     const bar = (y: number, k: number, col: string, label: string, warn: boolean) => {
-      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(L + 62, y - 6, pw - 74, 11);
-      ctx.fillStyle = warn && Math.sin(e.time * 10) > 0 ? P.redBright : col; ctx.fillRect(L + 63, y - 5, (pw - 76) * clamp(k, 0, 1), 9);
-      ctx.strokeStyle = P.ink; ctx.lineWidth = 1.5; ctx.strokeRect(L + 62, y - 6, pw - 74, 11);
-      bodyText(ctx, label, L + 10, y, 13, P.parchment);
+      tube(ctx, L + 66, y - 5, pw - 80, 10, clamp(k, 0, 1), warn && Math.sin(e.time * 10) > 0 ? P.redBright : col);
+      bodyText(ctx, label, L + 12, y + 1, 13, P.parchment);
     };
-    bar(T + 39, s.env / s.maxEnv, P.tealLight, 'BALLOON', s.env / s.maxEnv < 0.3);
-    bar(T + 57, s.fuel / s.maxFuel, P.orangeLight, 'FUEL', s.fuel / s.maxFuel < 0.2);
+    bar(T + 38, s.env / s.maxEnv, P.tealLight, 'BALLOON', s.env / s.maxEnv < 0.3);
+    bar(T + 56, s.fuel / s.maxFuel, P.orangeLight, 'FUEL', s.fuel / s.maxFuel < 0.2);
     // ---------- altitude meter ----------
-    this.drawAltimeter(ctx, L, T + 86, H - T - 86 - (this.touch.visible ? 210 : 40));
+    this.drawAltimeter(ctx, L + 4, T + 88, H - T - 88 - (this.touch.visible ? 210 : 40));
     // ---------- minimap ----------
     const mw = clamp(W * 0.34, 230, 380), mx = W / 2 - mw / 2 - 20, my = T;
-    panel(ctx, mx, my, mw, 30, { color: P.parchment, border: 2.5 });
+    panel(ctx, mx, my, mw, 30, { color: P.parchment });
     const toX = (x: number) => mx + 10 + (x / e.length) * (mw - 20);
-    ctx.fillStyle = 'rgba(42,26,20,0.25)'; ctx.fillRect(mx + 10, my + 15, mw - 20, 3);
-    ctx.fillStyle = 'rgba(42,26,20,0.12)'; ctx.fillRect(toX(s.x - e.reveal), my + 6, Math.min(mw - 20, (e.reveal * 2 / e.length) * (mw - 20)), 20);
-    const pip = (x: number, col: string, r = 4) => { pen.begin().ell(toX(x), my + 16, r, r).ink(col, 1.5); };
+    const rx0 = Math.max(mx + 10, toX(s.x - e.reveal)), rx1 = Math.min(mx + mw - 10, toX(s.x + e.reveal));
+    ctx.fillStyle = 'rgba(242,179,61,0.3)'; ctx.fillRect(rx0, my + 5, rx1 - rx0, 20);
+    ctx.fillStyle = 'rgba(94,59,26,0.34)'; ctx.beginPath(); for (const q of e.terrain.buildings) { const bh = clamp(q.h / 26, 3, 11); ctx.rect(toX(q.x), my + 23 - bh, Math.max(1.5, toX(q.x + q.w) - toX(q.x)), bh); } ctx.fill();
+    ctx.fillStyle = 'rgba(42,26,20,0.6)'; ctx.fillRect(mx + 10, my + 23, mw - 20, 1.6);
+    const pip = (x: number, col: string, r = 4) => { pen.begin().ell(toX(x), my + 17, r, r).ink(col, 1.5); ctx.fillStyle = 'rgba(255,252,236,0.6)'; ctx.beginPath(); ctx.arc(toX(x) - r * 0.3, my + 17 - r * 0.35, r * 0.3, 0, 7); ctx.fill(); };
     pip(e.haven.x + e.haven.w / 2, P.teal, 5); pip(e.outpost.x + e.outpost.w / 2, P.tealLight, 4.5);
     pip(e.beacon.x + e.beacon.w / 2, e.beaconBanked || e.beaconWasLit ? P.goldLight : e.beaconLit ? P.orangeLight : P.redDark, 5);
     for (const v of e.survivors) if ((v.state === 'wait' || v.state === 'climb') && e.revealed(v.x)) { ctx.fillStyle = P.gold; ctx.fillRect(toX(v.x) - 2, my + 5, 4, 7); }
@@ -137,7 +140,7 @@ export class PlayScene implements Scene {
     let cx = mx + 6; const cy = my + 44;
     const any = RES_KEYS.some((k) => e.cargo[k] > 0) || e.trophies.length;
     if (any) {
-      ctx.fillStyle = 'rgba(42,26,20,0.55)'; ctx.fillRect(mx, cy - 11, mw, 22);
+      panel(ctx, mx, cy - 12, mw, 24, { color: '#3b2a20' });
       for (const k of RES_KEYS) { const n = e.cargo[k]; if (!n) continue; ctx.save(); ctx.translate(cx + 9, cy); ctx.scale(0.6, 0.6); drawResIcon(ctx, k, 11, e.time); ctx.restore(); inkText(ctx, String(n), cx + 20, cy + 1, 14, P.parchment, { align: 'left', outline: 3, shadow: false }); cx += 44; }
       if (e.trophies.length) { ctx.save(); ctx.translate(cx + 9, cy); ctx.scale(0.55, 0.55); drawResIcon(ctx, 'trophy', 11, e.time); ctx.restore(); cx += 26; }
       bodyText(ctx, 'unbanked', mx + mw - 6, cy, 12, 'rgba(241,223,184,0.7)', 'right');
@@ -147,10 +150,11 @@ export class PlayScene implements Scene {
     UI.button(ctx, 'pause', px, T, pb, pb, '', () => { this.paused = !this.paused; }, { style: 'brass', keys: [] });
     pen.begin().rect(px + 14, T + 12, 5, 17).fill(P.ink); pen.begin().rect(px + 25, T + 12, 5, 17).fill(P.ink);
     const seats = st.seats;
-    const cw = 22, cx0 = px - 10 - seats * cw;
+    const cw = 22, plateW = Math.max(132, seats * cw + 20), plx = px - 8 - plateW, cx0 = plx + (plateW - seats * cw) / 2;
+    panel(ctx, plx, T, plateW, 70, { color: '#3b2a20' });
     for (let i = 0; i < seats; i++) {
-      const c = s.crew[i]; const x = cx0 + i * cw + 11, y = T + 14;
-      if (!c) { pen.begin().ell(x, y, 9, 9).stroke(1.5, 'rgba(241,223,184,0.4)'); continue; }
+      const c = s.crew[i]; const x = cx0 + i * cw + 11, y = T + 17;
+      if (!c) { pen.begin().ell(x, y, 8.5, 8.5).ink('rgba(10,5,5,0.45)', 1.4, 'rgba(236,201,106,0.55)'); continue; }
       const ri = ROLE_INFO[c.m.role];
       pen.begin().ell(x, y, 10, 10).ink(c.ko ? '#555' : ri.color, 2);
       ctx.fillStyle = c.m.look.skin; ctx.beginPath(); ctx.arc(x, y - 1, 5.5, 0, 7); ctx.fill();
@@ -159,19 +163,16 @@ export class PlayScene implements Scene {
       for (let k = 0; k < c.max; k++) { ctx.fillStyle = k < c.hp ? P.redBright : 'rgba(0,0,0,0.4)'; ctx.fillRect(x - 9 + k * (18 / c.max), y + 13, 18 / c.max - 1, 3); }
       if (c.isNew) inkText(ctx, 'NEW', x, y - 15, 9, P.goldLight, { outline: 2, shadow: false });
     }
-    bodyText(ctx, `CREW ${s.crew.length}/${seats}`, cx0 + seats * cw / 2, T + 37, 12, P.parchment, 'center');
+    bodyText(ctx, `CREW ${s.crew.length}/${seats}`, plx + plateW / 2, T + 38, 12, P.parchment, 'center');
     // lift vs weight
-    const lw = 120, lx = W - lw - 12 - Engine.safe.r, ly = T + 54;
     const ratio = (s.liftMul() * 330 + 80 * st.burnerPower * s.liftMul()) / (150 * s.weight());
-    const k = clamp((ratio - 1) / 2, 0, 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(lx, ly, lw, 9);
-    ctx.fillStyle = k < 0.25 ? P.redBright : k < 0.5 ? P.gold : P.oliveLight; ctx.fillRect(lx + 1, ly + 1, (lw - 2) * k, 7);
-    ctx.strokeStyle = P.ink; ctx.lineWidth = 1.4; ctx.strokeRect(lx, ly, lw, 9);
-    bodyText(ctx, k < 0.25 ? 'TOO HEAVY!' : 'LIFT', lx - 6, ly + 5, 12, k < 0.25 && Math.sin(e.time * 8) > 0 ? P.redBright : P.parchment, 'right');
+    const k = clamp((ratio - 1) / 2, 0, 1), heavy = k < 0.25;
+    if (heavy) { if (Math.sin(e.time * 8) > -0.3) inkText(ctx, 'TOO HEAVY!', plx + plateW / 2, T + 56, 14, P.redBright, { outline: 3, shadow: false }); }
+    else { bodyText(ctx, 'LIFT', plx + 12, T + 56, 12, P.parchment); tube(ctx, plx + 40, T + 51, plateW - 54, 9, k, k < 0.5 ? P.gold : P.oliveLight); }
     // weapon chip (keyboard players)
     if (!this.touch.visible) {
       const wx = W - 150 - Engine.safe.r, wy = H - 44;
-      panel(ctx, wx, wy, 140, 34, { color: '#3b2a20', border: 2 });
+      panel(ctx, wx, wy, 140, 34, { color: '#3b2a20' });
       ctx.save(); ctx.translate(wx + 20, wy + 22); drawBtnIcon(ctx, s.weapon, 26); ctx.restore();
       bodyText(ctx, `${s.weapon.toUpperCase()} x${s.ammo[s.weapon]}  (C)`, wx + 38, wy + 17, 14, P.parchment);
     }
@@ -186,7 +187,7 @@ export class PlayScene implements Scene {
     // ---------- off-screen pointers ----------
     for (const ptr of e.pointers()) {
       const sx = ptr.x - e.camX, sy = ptr.y - e.camY;
-      const cx2 = clamp(sx, 76, W - 40), cy2 = clamp(sy, 110, H - 40);
+      const cx2 = clamp(sx, 132 + Engine.safe.l, W - 40), cy2 = clamp(sy, 110, H - 40);
       const ang = Math.atan2(sy - cy2, sx - cx2);
       ctx.save(); ctx.translate(cx2, cy2);
       ctx.save(); ctx.rotate(ang); pen.begin().m(18, 0).l(2, -10).l(2, 10).close().ink(ptr.color, 2.5); ctx.restore();
@@ -230,12 +231,9 @@ export class PlayScene implements Scene {
     const toY = (wy: number) => y0 + clamp((wy - top) / span, 0, 1) * h;
     const x = L + 4, w = 16;
     const crit = ground - 70, low = ground - 230;
-    ctx.fillStyle = 'rgba(80,140,170,0.75)'; ctx.fillRect(x, y0, w, toY(low) - y0);
-    ctx.fillStyle = 'rgba(230,170,60,0.8)'; ctx.fillRect(x, toY(low), w, toY(crit) - toY(low));
-    ctx.fillStyle = 'rgba(220,60,40,0.85)'; ctx.fillRect(x, toY(crit), w, y0 + h - toY(crit));
-    ctx.strokeStyle = P.ink; ctx.lineWidth = 2; ctx.strokeRect(x, y0, w, h);
-    ctx.save(); ctx.translate(x + w + 4, y0 + 4); ctx.font = `10px "Luckiest Guy"`; ctx.fillStyle = 'rgba(241,223,184,0.8)'; ctx.textAlign = 'left';
-    ctx.fillText('HIGH', 0, 6); ctx.fillText('LOW', 0, toY(low) - y0 + 10); ctx.fillText('GRAB', 0, toY(crit) - y0 + 10); ctx.restore();
+    altimeterFace(ctx, x, y0, w, h, (toY(low) - y0) / h, (toY(crit) - y0) / h);
+    const tag = (t: string, y: number) => inkText(ctx, t, x + w + 9, y, 10, P.parchment, { align: 'left', outline: 2.6, shadow: false });
+    tag('HIGH', y0 + 8); tag('LOW', toY(low) + 9); if (ground - s.basketY >= 70) tag('GRAB', toY(crit) + 9);
     // how high the dead can currently reach (tallest zombie tower nearby)
     let reach = ground;
     for (const z of e.zombies) if (!z.dead && !z.attached && Math.abs(z.x - s.x) < 140) reach = Math.min(reach, z.handY());

@@ -9,6 +9,7 @@ import { Zombie, Z_INFO, type ZKind } from './zombies';
 import { BIOMES, BIOME_ORDER, type Biome, type BiomeId } from './biomes';
 import { FX } from './fx';
 import { computeStats } from './upgrades';
+import { glow, shadow, LIGHT } from '../render/light';
 import { RES_KEYS, drawResIcon, type ResKey, type LootKind } from './resources';
 import { makeSurvivor, levelFor, RESCUE_LINES, type CrewMember } from './crew';
 import { TROPHIES, trophyById } from './cosmetics';
@@ -588,8 +589,10 @@ export class Expedition {
     this.drawHaven(ctx, this.outpost, false);
     this.drawBeacon(ctx);
     this.terrain.drawGround(ctx, x0, x1);
+    this.drawShadows(ctx, x0, x1);
     for (const f of this.fires) { ctx.fillStyle = `rgba(255,120,40,${0.25 * clamp(f.t, 0, 1)})`; ctx.beginPath(); ctx.ellipse(f.x, f.y - 4, f.w / 2, 10, 0, 0, 7); ctx.fill(); }
-    for (const it of this.loot) if (!it.hooked && it.x > x0 && it.x < x1) { ctx.save(); ctx.translate(it.x, it.y); drawResIcon(ctx, it.kind, it.r, it.t); ctx.restore(); }
+    for (const it of this.loot) if (!it.hooked && it.x > x0 && it.x < x1) { glow(ctx, it.x, it.y, it.r * 2.6, it.kind === 'trophy' ? LIGHT.cold : LIGHT.warm, 0.34 + 0.12 * Math.sin(it.t * 3)); ctx.save(); ctx.translate(it.x, it.y); drawResIcon(ctx, it.kind, it.r, it.t); ctx.restore(); }
+    this.terrain.drawLights(ctx, x0, x1, this.time);
     for (const o of this.ord) this.drawOrd(ctx, o);
     for (const v of this.survivors) if (v.state !== 'aboard' && v.state !== 'lost' && v.x > x0 && v.x < x1) this.drawSurvivor(ctx, v);
     for (const z of this.zombies) if (!z.sleeping && z.x > x0 && z.x < x1) z.draw(ctx, this);
@@ -599,9 +602,18 @@ export class Expedition {
       else { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.t * 8); pen.use(ctx, 0.4).begin().poly([[-6, -4], [5, -6], [7, 4], [-5, 6]]).ink(P.steelDark, 2); ctx.restore(); }
     }
     ctx.lineCap = 'round';
-    for (const t of this.tracers) { ctx.strokeStyle = `rgba(255,230,140,${t.t / 0.08})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); }
+    for (const t of this.tracers) { glow(ctx, t.x1, t.y1, 26, LIGHT.warm, (t.t / 0.08) * 0.8); ctx.strokeStyle = `rgba(255,236,160,${t.t / 0.08})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke(); }
     this.fx.draw(ctx, 'front');
+    for (const f of this.fires) glow(ctx, f.x, f.y - 14, f.w * 0.95, LIGHT.fire, 0.62 * clamp(f.t, 0, 1) * (0.85 + 0.15 * Math.sin(this.time * 19 + f.x)), 0.7);
     this.fx.drawText(ctx);
+  }
+  /** Weight: everything standing touches the ground, and the balloon's own shadow slides across the roofs below it. */
+  private drawShadows(ctx: CanvasRenderingContext2D, x0: number, x1: number) {
+    const s = this.ship, gy = this.terrain.surfaceY(s.x), alt = clamp((gy - s.basketY) / 420, 0, 1);
+    shadow(ctx, s.x + alt * 26, gy + 1, 34 + alt * 44, 5 + alt * 3, 0.62 - alt * 0.42);
+    for (const z of this.zombies) if (!z.sleeping && !z.attached && !z.dead && z.x > x0 && z.x < x1 && z.state !== 'climb') { const f = this.terrain.surfaceY(z.x), d = f - z.y; if (d < 60) shadow(ctx, z.x + 2, f + 1, 15 - d * 0.1, 4, 0.55 * (1 - d / 60)); }
+    for (const it of this.loot) if (!it.hooked && it.x > x0 && it.x < x1) { const f = this.terrain.surfaceY(it.x), d = f - it.y; if (d < 50) shadow(ctx, it.x + 2, f + 1, it.r * 1.15, 3.6, 0.55 * (1 - d / 50)); }
+    for (const v of this.survivors) if (v.state === 'wait' && v.x > x0 && v.x < x1) shadow(ctx, v.x + 2, v.y + 2, 16, 4, 0.55);
   }
   private drawOrd(ctx: CanvasRenderingContext2D, o: Ordnance) {
     pen.use(ctx, 0.4);
@@ -620,7 +632,7 @@ export class Expedition {
     if (v.state === 'wait' && Math.sin(v.t * 2.3) > 0.2) {
       inkText(ctx, v.missing ? v.m.name.split(' ')[0].toUpperCase() + '!' : 'HELP!', v.x, v.y - 44 - Math.abs(Math.sin(v.t * 4)) * 3, 13, P.parchment, { outline: 3 });
     }
-    if (v.m.rarity !== 'common') { ctx.fillStyle = v.m.rarity === 'legendary' ? 'rgba(255,216,119,0.35)' : 'rgba(159,243,255,0.3)'; ctx.beginPath(); ctx.arc(v.x, v.y - 18, 24 + Math.sin(v.t * 4) * 3, 0, 7); ctx.fill(); }
+    if (v.m.rarity !== 'common') glow(ctx, v.x, v.y - 18, 44 + Math.sin(v.t * 4) * 4, v.m.rarity === 'legendary' ? LIGHT.warm : LIGHT.cold, 0.6);
     if (v.state === 'climb') { ctx.fillStyle = 'rgba(42,26,20,0.7)'; ctx.fillRect(v.x - 20, v.y + 6, 40, 6); ctx.fillStyle = P.goldLight; ctx.fillRect(v.x - 19, v.y + 7, 38 * v.prog, 4); }
     // SOS flag on the roof
     pen.use(ctx, 0.4).begin().m(v.x - 22, v.y).l(v.x - 22, v.y - 36).stroke(2);
@@ -629,10 +641,14 @@ export class Expedition {
   private drawSign(ctx: CanvasRenderingContext2D, p: POI) {
     const b = p.bld; const cx = b.x + b.w / 2, y = b.top - 34;
     pen.use(ctx, 0.3);
-    pen.begin().m(cx - 30, b.top).l(cx - 30, y + 10).m(cx + 30, b.top).l(cx + 30, y + 10).stroke(2.5);
-    ctx.font = '14px "Luckiest Guy", Impact'; const w = ctx.measureText(p.name).width + 18;
-    pen.begin().rrect(cx - w / 2, y - 10, w, 22, 4).ink(p.kind === 'hospital' || p.kind === 'clinic' ? P.white : p.kind === 'gas' || p.kind === 'depot' ? P.red : P.parchment, 2.4);
-    ctx.fillStyle = p.kind === 'gas' || p.kind === 'depot' ? P.parchment : P.redDark; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.name, cx, y + 2);
+    pen.begin().m(cx - 30, b.top).l(cx - 30, y + 10).m(cx + 30, b.top).l(cx + 30, y + 10).m(cx - 30, b.top - 3).l(cx - 12, y + 12).m(cx + 30, b.top - 3).l(cx + 12, y + 12).stroke(2.5);
+    ctx.font = '15px "Luckiest Guy", Impact'; const w = ctx.measureText(p.name).width + 26;
+    const red = p.kind === 'gas' || p.kind === 'depot', face = p.kind === 'hospital' || p.kind === 'clinic' ? P.white : red ? P.red : P.parchment;
+    pen.begin().rrect(cx - w / 2, y - 12, w, 26, 5).ink(P.brassDark, 2.4); pen.begin().rrect(cx - w / 2 + 3, y - 9, w - 6, 20, 3).fill(face);
+    ctx.fillStyle = 'rgba(255,255,240,0.3)'; ctx.fillRect(cx - w / 2 + 4, y - 8, w - 8, 5); ctx.fillStyle = 'rgba(40,14,16,0.2)'; ctx.fillRect(cx - w / 2 + 4, y + 7, w - 8, 4);
+    ctx.fillStyle = red ? P.paper : P.redDark; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(p.name, cx, y + 2);
+    for (let i = 0, n = Math.floor(w / 14); i <= n; i++) { const lx = cx - w / 2 + 4 + (i / n) * (w - 8), on = (i + Math.floor(this.time * 3)) % 3 !== 0; ctx.fillStyle = on ? '#ffe9a6' : '#8a6a3a'; ctx.beginPath(); ctx.arc(lx, y - 12, 1.9, 0, 7); ctx.fill(); }
+    glow(ctx, cx, y, w * 0.8, LIGHT.warm, 0.26, 0.5);
   }
   private drawHaven(ctx: CanvasRenderingContext2D, b: Building, home: boolean) {
     if (b.x > this.camX + this.viewW + 200 || b.x + b.w < this.camX - 200) return;
@@ -660,7 +676,7 @@ export class Expedition {
     }
     if (home && this.outbound && this.state === 'play') {
       const fy = top - 130 - Math.sin(this.time * 2) * 20;
-      ctx.fillStyle = 'rgba(255,90,60,0.25)'; ctx.beginPath(); ctx.arc(cx, fy, 26 + Math.sin(this.time * 20) * 4, 0, 7); ctx.fill();
+      glow(ctx, cx, fy, 88 + Math.sin(this.time * 20) * 8, LIGHT.red, 0.8);
       ctx.fillStyle = P.hot; ctx.beginPath(); ctx.arc(cx, fy, 7, 0, 7); ctx.fill();
     }
     if (!home && this.outpostT > 0 && this.outpostT < 1) { ctx.fillStyle = 'rgba(42,26,20,0.7)'; ctx.fillRect(cx - 30, top - 80, 60, 7); ctx.fillStyle = P.tealLight; ctx.fillRect(cx - 29, top - 79, 58 * this.outpostT, 5); }
@@ -674,7 +690,15 @@ export class Expedition {
     for (let k = 0; k < 5; k++) { const y = top - k * 20, w = 22 * (1 - k / 5); pen.begin().m(cx - w, y).l(cx + w * 0.8, y - 20).stroke(1.5, P.redDark); }
     const lit = this.beaconLit || this.beaconWasLit;
     const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
-    if (lit) { ctx.fillStyle = `rgba(255,216,119,${0.25 + pulse * 0.25})`; ctx.beginPath(); ctx.arc(cx, top - 100, 40 + pulse * 10, 0, 7); ctx.fill(); }
+    if (lit) { // the lamp turns: two long beams over the rooftops
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (const side of [0, Math.PI]) {
+        const a = this.time * 0.7 + side, reach = 420 * Math.cos(a), g = ctx.createLinearGradient(cx, 0, cx + reach, 0);
+        g.addColorStop(0, 'rgba(255,226,140,0.5)'); g.addColorStop(1, 'rgba(255,226,140,0)'); ctx.fillStyle = g;
+        const w = 30 + 26 * Math.abs(Math.sin(a)); ctx.beginPath(); ctx.moveTo(cx, top - 105); ctx.lineTo(cx + reach, top - 102 - w); ctx.lineTo(cx + reach, top - 102 + w); ctx.lineTo(cx, top - 99); ctx.fill();
+      }
+      ctx.restore(); glow(ctx, cx, top - 102, 100 + pulse * 26, LIGHT.warm, 0.9);
+    }
     pen.begin().ell(cx, top - 102, 7, 7).ink(lit ? P.goldLight : P.steelDark, 2);
     if (!lit) {
       inkText(ctx, 'BEACON', cx, top - 130, 16, P.goldLight, { outline: 3 });

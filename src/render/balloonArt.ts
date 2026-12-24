@@ -1,4 +1,5 @@
 import { P } from './palette';
+import { glow, LIGHT } from './light';
 import { pen, cel } from './ink';
 import { clamp, lerp } from '../core/math';
 
@@ -49,6 +50,8 @@ export interface BalloonLook {
   size?: number;
   /** stop after the envelope (airship renderer draws its own gondola) */
   envelopeOnly?: boolean;
+  /** 0..1 burner light inside the silk (defaults to burner) */
+  glow?: number;
 }
 
 export const ENVELOPE_TOP = -228, MOUTH_Y = -92;
@@ -113,28 +116,34 @@ export function drawBalloon(ctx: CanvasRenderingContext2D, b: BalloonLook, amp =
         ctx.beginPath();
         ctx.moveTo(hwAt(h1) * k1, yAt(h1)); ctx.lineTo(hwAt(h1) * k2, yAt(h1));
         ctx.lineTo(hwAt(h2) * k2, yAt(h2)); ctx.lineTo(hwAt(h2) * k1, yAt(h2)); ctx.closePath();
-        ctx.fillStyle = colA; ctx.fill();
+        ctx.fillStyle = colA; ctx.fill(); ctx.strokeStyle = colA; ctx.lineWidth = 0.9; ctx.stroke(); // overlap hides the joins
       }
     }
-    // trim band near mouth
-    ctx.fillStyle = paint.trim;
-    ctx.fillRect(-rx * 1.2, yAt(0.86), rx * 2.4, (yAt(0.93) - yAt(0.86)));
-    // cel shade crescent (light from upper-left)
-    ctx.beginPath();
-    ctx.rect(-300, -400, 600, 500);
-    ctx.ellipse(-rx * 0.2, yAt(0.5) - 10, rx * 0.95, H * 0.52, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(60,20,30,0.28)';
-    ctx.fill('evenodd');
-    // hatch lines in shade
-    ctx.strokeStyle = 'rgba(42,26,20,0.25)'; ctx.lineWidth = 1.2;
-    for (let i = 0; i < 6; i++) { const yy = yAt(0.35 + i * 0.08); ctx.beginPath(); ctx.moveTo(rx * 0.72, yy); ctx.lineTo(rx * 0.95, yy - 8); ctx.stroke(); }
-    // highlight
-    ctx.fillStyle = 'rgba(255,250,235,0.38)';
-    ctx.beginPath(); ctx.ellipse(-rx * 0.42, yAt(0.25), rx * 0.2, H * 0.14, -0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,250,235,0.7)';
-    ctx.beginPath(); ctx.ellipse(-rx * 0.5, yAt(0.16), rx * 0.06, H * 0.04, -0.5, 0, Math.PI * 2); ctx.fill();
+    // every gore billows between its seams: a soft fold of shade down the right of each
+    ctx.fillStyle = 'rgba(70,24,34,0.13)';
+    for (let g = 0; g < G; g++) {
+      const k1 = Math.sin(-Math.PI / 2 + ((g + 0.58) / G) * Math.PI), k2 = Math.sin(-Math.PI / 2 + ((g + 1) / G) * Math.PI);
+      ctx.beginPath(); for (let r = 0; r <= 10; r++) ctx.lineTo(hwAt(r / 10) * k1, yAt(r / 10)); for (let r = 10; r >= 0; r--) ctx.lineTo(hwAt(r / 10) * k2, yAt(r / 10)); ctx.fill();
+    }
+    // scalloped skirt where the silk gathers
+    const sy = yAt(0.83), sh = yAt(0.9) - sy;
+    ctx.fillStyle = 'rgba(42,20,20,0.3)'; ctx.fillRect(-rx, sy, rx * 2, sh + 5);
+    ctx.fillStyle = paint.trim; ctx.fillRect(-rx, sy - 2, rx * 2, sh * 0.5);
+    for (let g = 0; g < G; g++) { const x1 = hwAt(0.87) * Math.sin(-Math.PI / 2 + (g / G) * Math.PI), x2 = hwAt(0.87) * Math.sin(-Math.PI / 2 + ((g + 1) / G) * Math.PI); ctx.beginPath(); ctx.ellipse((x1 + x2) / 2, sy + sh * 0.44, (x2 - x1) / 2, sh * 0.62, 0, 0, Math.PI); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,246,214,0.35)'; ctx.fillRect(-rx, sy - 1.5, rx * 2, 1.6);
+    // a real sphere: lit from the upper left, turning away into cool shade with a bounce of warm light at the rim
+    const cy = yAt(0.42), sg = ctx.createRadialGradient(-rx * 0.45, cy - H * 0.2, rx * 0.15, -rx * 0.1, cy, H * 0.62);
+    sg.addColorStop(0, 'rgba(255,250,226,0.34)'); sg.addColorStop(0.3, 'rgba(255,240,205,0.06)'); sg.addColorStop(0.56, 'rgba(70,22,46,0.13)'); sg.addColorStop(0.86, 'rgba(48,14,42,0.46)'); sg.addColorStop(1, 'rgba(64,24,40,0.36)');
+    ctx.fillStyle = sg; ctx.fillRect(-rx * 1.3, top - 10, rx * 2.6, H + 20);
+    // the burner lights the silk from inside
+    const gl = b.glow ?? b.burner;
+    if (gl > 0.03) { const fl = gl * (0.86 + 0.14 * Math.sin(b.t * 37)); const bg = ctx.createRadialGradient(0, bot - 4, 2, 0, bot - H * 0.16, H * 0.62); bg.addColorStop(0, `rgba(255,214,110,${0.78 * fl})`); bg.addColorStop(0.4, `rgba(255,150,52,${0.34 * fl})`); bg.addColorStop(1, 'rgba(255,120,40,0)'); ctx.fillStyle = bg; ctx.fillRect(-rx * 1.3, top, rx * 2.6, H + 6); }
+    // painted highlight
+    ctx.fillStyle = 'rgba(255,252,238,0.5)';
+    ctx.beginPath(); ctx.ellipse(-rx * 0.46, yAt(0.22), rx * 0.13, H * 0.1, 0.42, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-rx * 0.62, yAt(0.37), rx * 0.04, H * 0.035, 0.2, 0, Math.PI * 2); ctx.fill();
     // meridian seams
-    ctx.strokeStyle = 'rgba(42,26,20,0.55)'; ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(42,26,20,0.5)'; ctx.lineWidth = 1.3;
     for (let g = 1; g < 8; g++) {
       const k = Math.sin(-Math.PI / 2 + (g / 8) * Math.PI);
       ctx.beginPath();
@@ -179,6 +188,8 @@ export function drawBalloon(ctx: CanvasRenderingContext2D, b: BalloonLook, amp =
     for (let i = -6; i <= 6; i += 4) { ctx.beginPath(); ctx.moveTo(i, -9); ctx.lineTo(i + 1, -5); ctx.moveTo(i, 5); ctx.lineTo(i + 1, 9); ctx.stroke(); }
     ctx.restore();
   });
+  // sunlight catching the left edge
+  ctx.strokeStyle = 'rgba(255,248,216,0.75)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.beginPath(); for (let r = 2; r <= 11; r++) ctx.lineTo(-hwAt(r / 16) + 3.4, yAt(r / 16)); ctx.stroke();
   envPath(); pen.stroke(3.4);
   // crown cap
   pen.begin().ell(0, top + 4, 14, 5).ink(paint.trim, 2.5);
@@ -206,6 +217,7 @@ export function drawBalloon(ctx: CanvasRenderingContext2D, b: BalloonLook, amp =
       const fl = b.burner * (b.boosting ? 1.35 : 1);
       const fh = (22 + fl * 30 + flick * 4) * (L('burner') >= 3 ? 1.2 : 1);
       const fw = 7 + fl * 4;
+      glow(ctx, bx, by - fh * 0.5, 40 + fl * 34 + flick * 4, LIGHT.fire, 0.5 * fl);
       pen.begin().m(bx - fw, by - 2).q(bx - fw * 1.2, by - fh * 0.5, bx + flick * 2, by - fh).q(bx + fw * 1.2, by - fh * 0.5, bx + fw, by - 2).close().ink(P.flame3, 2.2);
       pen.begin().m(bx - fw * 0.6, by - 3).q(bx - fw * 0.7, by - fh * 0.45, bx - flick * 1.5, by - fh * 0.75).q(bx + fw * 0.7, by - fh * 0.4, bx + fw * 0.6, by - 3).close().fill(P.flame2);
       pen.begin().m(bx - fw * 0.3, by - 4).q(bx, by - fh * 0.5, bx, by - fh * 0.42).q(bx + fw * 0.3, by - fh * 0.25, bx + fw * 0.3, by - 4).close().fill(P.flame1);
